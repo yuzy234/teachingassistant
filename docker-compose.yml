@@ -1,0 +1,48 @@
+version: "3.9"
+
+# ClawWork 多项目部署模板。每个项目一份 .env.<proj>，通过 --env-file 切换。
+#
+# 用法：
+#   cp .env.template .env.myproj
+#   # 编辑 .env.myproj：改 API_PORT / DATABASE_URL / CHANNELS_ENABLED /
+#   # HERMES_GATEWAY_URL / FEISHU_APP_ID / SUMMARY_LLM_API_KEY 等
+#   docker compose --env-file .env.myproj -p clawwork-myproj up -d
+#
+# compose 占位变量：
+#   API_PORT          对外 HTTP 端口（默认 5003）
+#   PROJECT_NAME      容器/卷前缀（避免多项目冲突）
+#   DATA_HOST_PATH    宿主机数据目录（装 SQLite 等持久化文件，默认 ./data-${PROJECT_NAME}/）
+#   ENV_FILE          .env 文件路径（默认 .env）
+#
+# 注意：DATABASE_URL 应指向 /app/data/... 路径（容器内），这样 SQLite 文件
+# 落在挂载的宿主机目录里。直接挂 .db 文件会在文件不存在时被 docker 创成
+# root 拥有的目录（mount 的经典坑）。
+
+services:
+  clawwork:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: clawwork-${PROJECT_NAME:-default}
+    image: clawwork:latest
+    ports:
+      - "${API_PORT:-5003}:${API_PORT:-5003}"
+    env_file:
+      - ${ENV_FILE:-.env}
+    environment:
+      API_HOST: "0.0.0.0"
+    volumes:
+      # 数据目录（含 SQLite）— 必须是目录 mount。DATABASE_URL 里指 /app/data/<name>.db
+      - ${DATA_HOST_PATH:-./data-${PROJECT_NAME:-default}}:/app/data
+      # 按项目隔离的上传/输出目录
+      - ${UPLOADS_HOST_PATH:-./uploads-${PROJECT_NAME:-default}}:/app/uploads
+      - ${OUTPUTS_HOST_PATH:-./outputs-${PROJECT_NAME:-default}}:/app/outputs
+    extra_hosts:
+      # HERMES_GATEWAY_URL=http://host.docker.internal:8642 可访问宿主机 Hermes
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:${API_PORT:-5003}/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

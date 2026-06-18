@@ -1,0 +1,32 @@
+--- /home/invest/hermes-agent/agent/context_compressor.py.bak.1777294371	2026-04-27 20:52:51.582984067 +0800
++++ /home/invest/hermes-agent/agent/context_compressor.py	2026-04-27 21:21:18.732016146 +0800
+@@ -50,7 +50,7 @@
+ # Proportion of compressed content to allocate for summary
+ _SUMMARY_RATIO = 0.20
+ # Absolute ceiling for summary tokens (even on very large context windows)
+-_SUMMARY_TOKENS_CEILING = 12_000
++_SUMMARY_TOKENS_CEILING = 32_000  # 提升以利用 deepseek-v4-flash 1M 上下文，保留更多关键细节
+ 
+ # Placeholder used when pruning old tool results
+ _PRUNED_TOOL_PLACEHOLDER = "[Old tool output cleared to save context space]"
+@@ -272,7 +272,7 @@
+         target_tokens = int(self.threshold_tokens * self.summary_target_ratio)
+         self.tail_token_budget = target_tokens
+         self.max_summary_tokens = min(
+-            int(self.context_length * 0.05), _SUMMARY_TOKENS_CEILING,
++            int(self.context_length * 0.125), _SUMMARY_TOKENS_CEILING,
+         )
+ 
+         if not quiet_mode:
+@@ -684,6 +684,11 @@
+             }
+             if self.summary_model:
+                 call_kwargs["model"] = self.summary_model
++            # 关掉 reasoning 模型（如 deepseek-v4-flash）的 thinking 阶段，避免 reasoning
++            # 把 max_tokens 吃光、content 为空导致摘要失败
++            _eff_model = (call_kwargs.get("model") or self.model or "").lower()
++            if "deepseek" in _eff_model or "reasoner" in _eff_model:
++                call_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+             response = call_llm(**call_kwargs)
+             content = response.choices[0].message.content
+             # Handle cases where content is not a string (e.g., dict from llama.cpp)

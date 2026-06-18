@@ -1,0 +1,60 @@
+--- /tmp/api_server.orig.py	2026-04-21 20:12:40
++++ /tmp/api_server.patched.py	2026-04-21 20:12:55
+@@ -1451,12 +1451,25 @@
+                     status=400,
+                 )
+             for i, entry in enumerate(raw_history):
+-                if not isinstance(entry, dict) or "role" not in entry or "content" not in entry:
++                if not isinstance(entry, dict) or "role" not in entry:
+                     return web.json_response(
+-                        _openai_error(f"conversation_history[{i}] must have 'role' and 'content' fields"),
++                        _openai_error(f"conversation_history[{i}] must have 'role' field"),
+                         status=400,
+                     )
+-                conversation_history.append({"role": str(entry["role"]), "content": str(entry["content"])})
++                # Haitang patch: preserve tool_calls/tool_call_id/name so clients
++                # can supply structured OpenAI-Chat history (assistant.tool_calls,
++                # role=tool with tool_call_id). Content may be missing/empty
++                # for assistants that only emit tool_calls.
++                _content = entry.get("content")
++                if _content is None:
++                    _content = ""
++                elif not isinstance(_content, (str, list)):
++                    _content = str(_content)
++                _hist_msg = {"role": str(entry["role"]), "content": _content}
++                for _k in ("tool_calls", "tool_call_id", "name"):
++                    if entry.get(_k) is not None:
++                        _hist_msg[_k] = entry[_k]
++                conversation_history.append(_hist_msg)
+             if previous_response_id:
+                 logger.debug("Both conversation_history and previous_response_id provided; using conversation_history")
+ 
+@@ -2141,12 +2154,25 @@
+                     status=400,
+                 )
+             for i, entry in enumerate(raw_history):
+-                if not isinstance(entry, dict) or "role" not in entry or "content" not in entry:
++                if not isinstance(entry, dict) or "role" not in entry:
+                     return web.json_response(
+-                        _openai_error(f"conversation_history[{i}] must have 'role' and 'content' fields"),
++                        _openai_error(f"conversation_history[{i}] must have 'role' field"),
+                         status=400,
+                     )
+-                conversation_history.append({"role": str(entry["role"]), "content": str(entry["content"])})
++                # Haitang patch: preserve tool_calls/tool_call_id/name so clients
++                # can supply structured OpenAI-Chat history (assistant.tool_calls,
++                # role=tool with tool_call_id). Content may be missing/empty
++                # for assistants that only emit tool_calls.
++                _content = entry.get("content")
++                if _content is None:
++                    _content = ""
++                elif not isinstance(_content, (str, list)):
++                    _content = str(_content)
++                _hist_msg = {"role": str(entry["role"]), "content": _content}
++                for _k in ("tool_calls", "tool_call_id", "name"):
++                    if entry.get(_k) is not None:
++                        _hist_msg[_k] = entry[_k]
++                conversation_history.append(_hist_msg)
+             if previous_response_id:
+                 logger.debug("Both conversation_history and previous_response_id provided; using conversation_history")
+ 
